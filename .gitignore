@@ -1,0 +1,14 @@
+# RStudio
+.Rproj.user
+.Rhistory
+.RData
+.Ruserdata
+
+# OS
+.DS_Store
+
+# compiled Stan models (rstan auto_write) and saved fits
+*.rds
+
+# raw data downloaded from OSF (see README)
+tyner/data-raw/
