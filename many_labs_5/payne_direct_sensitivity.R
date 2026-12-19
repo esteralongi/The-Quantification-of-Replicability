@@ -12,7 +12,7 @@ for (nm in names(settings)) {
   message("== setting: ", nm)
   PRIOR <- settings[[nm]][["tau"]]; PRIOR_MU <- settings[[nm]][["mu"]]
   source("payne_direct_taxonomy.R")
-  col <- data.frame(branch = tree$branch, metric = tree$metric, value = round(tree$estimate, 4))
+  col <- data.frame(branch = tree$branch, metric = tree$metric, value = tree$report, stringsAsFactors = FALSE)
   names(col)[3] <- nm
   out <- if (is.null(out)) col else merge(out, col, by = c("branch", "metric"), sort = FALSE)
 }

@@ -4,13 +4,14 @@ library(RepliBayes)
 library(rstan)
 library(dplyr)
 library(metafor)
+source("fit_cache.R")   # shared fit cache: fit each (study,prior) once, reuse everywhere
 options(mc.cores = parallel::detectCores())
 rstan_options(auto_write = TRUE)
 
 EPS  <- 0.2
 K    <- 3
 M    <- 2
-ITER <- 3000; SEED <- 42
+ITER <- 3000; SEED <- 42   # Payne main (italy) converges at 3000 (R-hat<=1.02); the loo column reuses Table 1's 6000 fit from the cache
 
 # data
 raw <- read.csv("data/ml5_single_effects.csv",
@@ -29,7 +30,7 @@ dat <- all_ml5 %>% filter(Study == "Payne", Version %in% c("Original", "Revised"
 S <- nrow(dat)
 cat("Study order (O = 1 ...", S, "):\n"); print(dat)
 
-# prior
+# prior   (main column = loo_ml5, same as Table 1; override with PRIOR <- "italy"/"weak"/"holzmeister" for the SI sensitivity columns)
 PRIOR <- if (exists("PRIOR")) PRIOR else "italy"
 ita <- all_ml5 %>% filter(Study == "Payne", Version %in% c("RP:P", "RP:P2015")) %>% mutate(vd = 4 / N)
 tau_it <- sqrt(rma(d, vd, data = ita, method = "REML")$tau2)
@@ -38,7 +39,7 @@ tau_ml5 <- all_ml5 %>% filter(Version %in% c("RP:P", "Revised"), Study != "Payne
   group_modify(~ tibble(tau = sqrt(rma(d, vd, data = .x, method = "REML")$tau2))) %>% ungroup()
 S_TAU <- switch(PRIOR,
                 italy   = tau_it / qt(0.75, 3),
-                loo_ml5 = unname(quantile(tau_ml5$tau, 0.9)) / qt(0.95, 3),
+                loo_ml5 = unname(quantile(tau_ml5$tau[tau_ml5$Study != "Payne"], 0.9)) / qt(0.95, 3),
                 weak    = 0.5,
                 holzmeister = 0.06 / qt(0.75, 3))
 cat("Prior on tau_beta:", PRIOR, "-> half-t_3(0,", round(S_TAU, 3), "); tau_IT =", round(tau_it, 3), "\n")
@@ -84,7 +85,8 @@ beta_list <- function(fit, n) {
 }
 
 # hierarchical model and independence limit
-fh <- fit_h(dat); fi <- fit_i(dat)
+fh <- fit_or_load(fit_key("Payne", PRIOR, PRIOR_MU), function() fit_h(dat))
+fi <- fit_or_load(fit_key("Payne-indep", "fixed", PRIOR_MU), function() fit_i(dat))
 mu <- rstan::extract(fh, pars = "mu_beta", permuted = FALSE)[, , "mu_beta"]
 met_h <- replication_ess(beta_list(fh, S), generative_beta = mu, eps = EPS,
                          consensus_level = K, min_corroborating = M)
@@ -127,8 +129,8 @@ write.csv(new_lab(RepliBayes:::.predict_new_study_ic(fh, nu = pr$nu, seed = SEED
           "results/payne_new_lab_n400.csv", row.names = FALSE)
 cat("\nNew laboratory with n =", n_new, ": probability of each conclusion\n")
 print(as.data.frame(met_pro[, c("metric", "estimate")]), digits = 2, row.names = FALSE)
-f_ev  <- fit_h(dat[-1, ])
-f_obs <- fit_i(dat[1, , drop = FALSE])
+f_ev  <- fit_or_load(fit_key("Payne-rep", PRIOR, PRIOR_MU), function() fit_h(dat[-1, ]))
+f_obs <- fit_or_load(fit_key("Payne-orig-indep", "fixed", PRIOR_MU), function() fit_i(dat[1, , drop = FALSE]))
 a_hat <- RepliBayes:::.predict_new_study_ic(f_ev, nu = pr$nu, seed = SEED)
 a_obs <- rstan::extract(f_obs, pars = "beta", permuted = FALSE)[, , "beta[1]"]
 met_retro <- predictive_retro(a_obs, a_hat, EPS)
@@ -148,7 +150,7 @@ fmt <- function(tab, branch) {
   tab %>% mutate(
     branch = branch,
     conditional = grepl("^P_cond|^P_c_", metric),
-    report = case_when(n_event == 0 & n_draws > 0 ~ paste0("<", format(signif(3 / n_draws, 2), scientific = FALSE)),
+    report = case_when(n_event == 0 & n_draws > 0 ~ paste0("<", format(signif(3 / n_draws, 1), scientific = FALSE)),
                        n_event == n_draws & n_draws > 0 ~ sprintf(">%.3f", floor((1 - 3 / n_draws) * 1000) / 1000),
                        estimate >= 0.995 ~ sprintf("%.3f", estimate),
                        estimate >= 0.01 ~ sprintf("%.2f", estimate),
@@ -223,73 +225,72 @@ if (PRIOR == "italy" && PRIOR_MU == "sceptical")
 cat("Written results/fig5_taxonomy_payne.tex\n")
 
 if (!exists("MAKE_FIG") || MAKE_FIG) {
-# posterior distributions of the effects
-library(ggplot2)
-library(tidyr)
-LINE_A <- "#084594"
-DEV <- pdf
-reg3 <- function(x) c(relevant = mean(x > EPS), negligible = mean(abs(x) <= EPS),
-                      opposite = mean(x < -EPS))
-
-b_h   <- lapply(beta_list(fh, S), as.vector)
-mu_h  <- as.vector(rstan::extract(fh, pars = "mu_beta", permuted = FALSE)[, , "mu_beta"])
-# new laboratory
-lab_s <- c(sprintf("O = 1  Original (U.S., 2006; N = %d)", dat$N[1]),
-           sprintf("O = %d  %s (N = %d)", 2:S, dat$study[-1], dat$N[-1]))
-rows  <- c(lab_s, "Generative effect", "New laboratory (same super-population)")
-draws <- c(b_h, list(mu_h), list(as.vector(b_new_draws)))
-ypos  <- c(rev(seq_len(S)) + 3.2, 2.4, 1.4)
-# region probabilities
-P3      <- t(sapply(draws, reg3))
-main_rg <- colnames(P3)[max.col(P3, ties.method = "first")]
-col_row <- NA_character_                             
-XL <- c(-1.6, 2.35)                                    
-dens  <- bind_rows(lapply(seq_along(rows), function(i) {
-  x  <- draws[[i]]
-  dd <- density(x, from = max(quantile(x, .001), XL[1]), to = min(quantile(x, .999), 1.6), n = 256)
-  tibble(row = rows[i], y0 = ypos[i], x = dd$x, h = dd$y / max(dd$y) * 0.8,
-         fill_col = col_row[i])
-}))
-obs <- dat %>% mutate(y0 = ypos[seq_len(S)], se = 2 / sqrt(N),
-                      lo = d - 1.96 * se, hi = d + 1.96 * se)
-# random-effects meta-analysis of the replications
-ma  <- rma(measure = "ZCOR", ri = r, ni = N, data = dat[-1, ], test = "knha")
-r2d <- function(r) 2 * r / sqrt(1 - r^2)
-ma_d <- c(est = r2d(tanh(ma$b[1])), lo = r2d(tanh(ma$ci.lb)), hi = r2d(tanh(ma$ci.ub)))
-# probabilities of the three regions
-ptxt <- tibble(y0 = ypos, lab = sprintf("%.2f  %.2f  %.2f", P3[, 1], P3[, 2], P3[, 3]))
-print(data.frame(row = rows, round(P3, 3), main = main_rg))
-
-pA <- ggplot() +
-  annotate("rect", xmin = -EPS, xmax = EPS, ymin = -Inf, ymax = Inf, fill = "grey93") +
-  geom_hline(yintercept = 2.95, colour = "grey70", linewidth = 0.25) +
-  geom_line(data = dens, aes(x = x, y = y0 + h, group = row), colour = LINE_A, linewidth = 0.4) +
-  geom_segment(data = obs, aes(x = lo, xend = hi, y = y0 - 0.12, yend = y0 - 0.12),
-               linewidth = 0.3, colour = "grey20") +
-  geom_point(data = obs, aes(x = d, y = y0 - 0.12), size = 0.8, colour = "grey20") +
-  annotate("segment", x = ma_d["lo"], xend = ma_d["hi"], y = 0.6, yend = 0.6,
-           linewidth = 0.3, colour = "grey20") +
-  annotate("point", x = ma_d["est"], y = 0.6, shape = 23, size = 1.8, fill = "white",
-           colour = "grey20") +
-  geom_text(data = ptxt, aes(x = 1.62, y = y0 + 0.25, label = lab), hjust = 0, size = 1.9,
-            family = "Helvetica", colour = "grey25") +
-  annotate("text", x = 1.62, y = max(ypos) + 1.05, hjust = 0, size = 1.9, family = "Helvetica",
-           colour = "grey25", label = "orig.  negl.   opp.") +
-  annotate("text", x = c(-1.0, 0, 1.0), y = max(ypos) + 1.05, size = 1.9, colour = "grey35",
-           family = "Helvetica", label = c("opposite to the original", "negligible",
-                                           "original direction")) +
-  scale_y_continuous(breaks = c(ypos, 0.6),
-                     labels = c(rows, "Meta-analysis of the replications (ML5)"),
-                     limits = c(0.1, max(ypos) + 1.35), expand = c(0, 0)) +
-  scale_x_continuous(limits = c(-1.6, 2.35), breaks = seq(-1.5, 1.5, 0.5), expand = c(0, 0)) +
-  coord_cartesian(clip = "off") +
-  labs(x = "effect (Cohen's d)", y = NULL) +
-  theme_classic(base_size = 7, base_family = "Helvetica") +
-  theme(axis.line = element_line(linewidth = 0.25), axis.ticks = element_line(linewidth = 0.25),
-        axis.line.y = element_blank(), axis.ticks.y = element_blank())
-dir.create("figures", showWarnings = FALSE)
-ggsave("figures/fig5_studies.pdf", pA, width = 7.2, height = 2.4, device = DEV)
-ggsave("figures/fig5_studies.png", pA, width = 7.2, height = 2.4, dpi = 600)
-
+  # posterior distributions of the effects
+  library(ggplot2)
+  library(tidyr)
+  LINE_A <- "#084594"
+  DEV <- pdf
+  reg3 <- function(x) c(relevant = mean(x > EPS), negligible = mean(abs(x) <= EPS),
+                        opposite = mean(x < -EPS))
+  
+  b_h   <- lapply(beta_list(fh, S), as.vector)
+  mu_h  <- as.vector(rstan::extract(fh, pars = "mu_beta", permuted = FALSE)[, , "mu_beta"])
+  # new laboratory
+  lab_s <- c(sprintf("O = 1  Original (U.S., 2006; N = %d)", dat$N[1]),
+             sprintf("O = %d  %s (N = %d)", 2:S, dat$study[-1], dat$N[-1]))
+  rows  <- c(lab_s, "Generative effect", "New laboratory (same super-population)")
+  draws <- c(b_h, list(mu_h), list(as.vector(b_new_draws)))
+  ypos  <- c(rev(seq_len(S)) + 3.2, 2.4, 1.4)
+  # region probabilities
+  P3      <- t(sapply(draws, reg3))
+  main_rg <- colnames(P3)[max.col(P3, ties.method = "first")]
+  col_row <- NA_character_
+  XL <- c(-1.6, 2.35)
+  dens  <- bind_rows(lapply(seq_along(rows), function(i) {
+    x  <- draws[[i]]
+    dd <- density(x, from = max(quantile(x, .001), XL[1]), to = min(quantile(x, .999), 1.6), n = 256)
+    tibble(row = rows[i], y0 = ypos[i], x = dd$x, h = dd$y / max(dd$y) * 0.8,
+           fill_col = col_row[i])
+  }))
+  obs <- dat %>% mutate(y0 = ypos[seq_len(S)], se = 2 / sqrt(N),
+                        lo = d - 1.96 * se, hi = d + 1.96 * se)
+  # random-effects meta-analysis of the replications
+  ma  <- rma(measure = "ZCOR", ri = r, ni = N, data = dat[-1, ], test = "knha")
+  r2d <- function(r) 2 * r / sqrt(1 - r^2)
+  ma_d <- c(est = r2d(tanh(ma$b[1])), lo = r2d(tanh(ma$ci.lb)), hi = r2d(tanh(ma$ci.ub)))
+  # probabilities of the three regions
+  ptxt <- tibble(y0 = ypos, lab = sprintf("%.2f  %.2f  %.2f", P3[, 1], P3[, 2], P3[, 3]))
+  print(data.frame(row = rows, round(P3, 3), main = main_rg))
+  
+  pA <- ggplot() +
+    annotate("rect", xmin = -EPS, xmax = EPS, ymin = -Inf, ymax = Inf, fill = "grey93") +
+    geom_hline(yintercept = 2.95, colour = "grey70", linewidth = 0.25) +
+    geom_line(data = dens, aes(x = x, y = y0 + h, group = row), colour = LINE_A, linewidth = 0.4) +
+    geom_segment(data = obs, aes(x = lo, xend = hi, y = y0 - 0.12, yend = y0 - 0.12),
+                 linewidth = 0.3, colour = "grey20") +
+    geom_point(data = obs, aes(x = d, y = y0 - 0.12), size = 0.8, colour = "grey20") +
+    annotate("segment", x = ma_d["lo"], xend = ma_d["hi"], y = 0.6, yend = 0.6,
+             linewidth = 0.3, colour = "grey20") +
+    annotate("point", x = ma_d["est"], y = 0.6, shape = 23, size = 1.8, fill = "white",
+             colour = "grey20") +
+    geom_text(data = ptxt, aes(x = 1.62, y = y0 + 0.25, label = lab), hjust = 0, size = 1.9,
+              family = "Helvetica", colour = "grey25") +
+    annotate("text", x = 1.62, y = max(ypos) + 1.05, hjust = 0, size = 1.9, family = "Helvetica",
+             colour = "grey25", label = "orig.  negl.   opp.") +
+    annotate("text", x = c(-1.0, 0, 1.0), y = max(ypos) + 1.05, size = 1.9, colour = "grey35",
+             family = "Helvetica", label = c("opposite to the original", "negligible",
+                                             "original direction")) +
+    scale_y_continuous(breaks = c(ypos, 0.6),
+                       labels = c(rows, "Meta-analysis of the replications (ML5)"),
+                       limits = c(0.1, max(ypos) + 1.35), expand = c(0, 0)) +
+    scale_x_continuous(limits = c(-1.6, 2.35), breaks = seq(-1.5, 1.5, 0.5), expand = c(0, 0)) +
+    coord_cartesian(clip = "off") +
+    labs(x = "effect (Cohen's d)", y = NULL) +
+    theme_classic(base_size = 7, base_family = "Helvetica") +
+    theme(axis.line = element_line(linewidth = 0.25), axis.ticks = element_line(linewidth = 0.25),
+          axis.line.y = element_blank(), axis.ticks.y = element_blank())
+  dir.create("figures", showWarnings = FALSE)
+  ggsave("figures/fig5_studies.pdf", pA, width = 7.2, height = 2.4, device = DEV)
+  ggsave("figures/fig5_studies.png", pA, width = 7.2, height = 2.4, dpi = 600)
+  
 }
-

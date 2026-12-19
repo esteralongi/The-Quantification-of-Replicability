@@ -10,7 +10,7 @@ if (!exists("SELECTION")) SELECTION <- FALSE
 if (!exists("VERDICT")) VERDICT <- "sig_same_pattern"
 EPS_A <- 0.2
 EPS_B <- seq(0, 0.6, by = 0.01)
-REG <- c("both relevant", "both negligible", "replication relevant only",
+REG <- c("both relevant and positive", "both negligible", "replication relevant only",
          "original relevant only", "opposite direction")
 # colours
 COL <- setNames(c("#1F5FB4", "#9CC3EC", "#F6C4B4", "#E27A62", "#A8231C"), REG)
@@ -53,7 +53,7 @@ regions <- function(e) {
   tibble(claim_id = t$claim_id,
          verdict = factor(ifelse(t$verdict01 == 1, lab_s, lab_f), c(lab_s, lab_f)),
          eps = e,
-         `both relevant`             = po * pr,
+         `both relevant and positive`             = po * pr,
          `both negligible`           = no * nr,
          `replication relevant only` = no * pr,
          `original relevant only`    = po * nr,
@@ -135,7 +135,7 @@ pA_both <- pA_ty / pA + plot_layout(heights = c(0.16, 1))
 # B.2: regions as epsilon varies
 B <- bind_rows(lapply(EPS_B, regions)) %>%
   group_by(verdict, eps) %>% summarise(across(all_of(REG), mean), .groups = "drop")
-B_agree <- B %>% mutate(agree = `both relevant` + `both negligible`)
+B_agree <- B %>% mutate(agree = `both relevant and positive` + `both negligible`)
 
 pB <- B %>%
   pivot_longer(all_of(REG), names_to = "region", values_to = "p") %>%
@@ -329,7 +329,7 @@ mk_A2 <- function(g) {
     mutate(region = factor(region, REG)) %>%
     ggplot(aes(eps, p)) +
     geom_area(aes(fill = region), position = position_stack(reverse = TRUE)) +
-    geom_line(data = b %>% mutate(agree = `both relevant` + `both negligible`),
+    geom_line(data = b %>% mutate(agree = `both relevant and positive` + `both negligible`),
               aes(eps, agree), colour = "white", linewidth = 0.3) +
     geom_vline(xintercept = EPS_A, linetype = "22", linewidth = 0.25, colour = "grey20") +
     scale_fill_manual(values = COL, guide = "none") +
@@ -397,7 +397,7 @@ pB_new <- pB_new + labs(tag = NULL, y = NULL,
                         title = "Our framework: region of each claim")
 
 # legends
-leg_h <- tibble(region = factor(REG, REG), x = c(0, 1.25, 2.75, 4, 5.25),
+leg_h <- tibble(region = factor(REG, REG), x = c(0, 1.6, 3.1, 4.35, 5.6),
                 desc = c("list(beta[orig], beta[rep]) > epsilon",
                          "list(abs(beta[orig]), abs(beta[rep])) <= epsilon",
                          "abs(beta[orig]) <= epsilon * ' < ' * beta[rep]",
@@ -408,11 +408,11 @@ pL_h <- ggplot(leg_h) +
   geom_text(aes(x + 0.1, 0.12, label = region), hjust = 0, size = 6 / .pt, family = "Helvetica") +
   geom_text(aes(x + 0.1, -0.15, label = desc), hjust = 0, size = 5.4 / .pt, parse = TRUE,
             colour = "grey35", family = "Helvetica") +
-  annotate("text", x = c(-0.11, 2.64), y = 0.55, label = c("Agreement", "Disagreement"),
+  annotate("text", x = c(-0.11, 2.99), y = 0.55, label = c("Agreement", "Disagreement"),
            colour = c("#163F7A", "#7A1712"), hjust = 0, fontface = "bold",
            size = 6.5 / .pt, family = "Helvetica") +
   scale_fill_manual(values = COL, guide = "none") +
-  coord_cartesian(xlim = c(-0.15, 6.6), ylim = c(-0.45, 0.75), expand = FALSE, clip = "off") +
+  coord_cartesian(xlim = c(-0.15, 6.8), ylim = c(-0.45, 0.75), expand = FALSE, clip = "off") +
   theme_void()
 key_h <- tibble(p = c(0.4, 0.6, 0.8, 1), x = 1.55 + (0:3) * 0.32,
                 fill_col = shade("#555555", c(0.4, 0.6, 0.8, 1)))
@@ -469,7 +469,7 @@ if (VERDICT == "sig_same_pattern" && !SELECTION) {
     v <- as01(dd[[cn]]); nr <- !is.na(v) & v == 0; rp <- !is.na(v) & v == 1
     tibble(criterion = CRIT[[cn]], n_rep = sum(rp), n_not = sum(nr),
            both_negl = mean(dd$`both negligible`[nr] >= 0.8),
-           both_rel  = mean(dd$`both relevant`[nr] >= 0.8),
+           both_rel  = mean(dd$`both relevant and positive`[nr] >= 0.8),
            undet_not = mean(und[nr]), undet_rep = mean(und[rp]))
   }))
   print(tab_si %>% mutate(across(both_negl:undet_rep, ~ round(100 * .x))))
@@ -502,9 +502,9 @@ if (VERDICT == "sig_same_pattern" && !SELECTION) {
     nr <- t$verdict01 == 0; rp <- t$verdict01 == 1
     und <- apply(P, 1, max) < thr
     tibble(eps = e, threshold = thr,
-           nr_negl = mean(P[nr, "both negligible"] >= thr), nr_rel = mean(P[nr, "both relevant"] >= thr),
+           nr_negl = mean(P[nr, "both negligible"] >= thr), nr_rel = mean(P[nr, "both relevant and positive"] >= thr),
            nr_und  = mean(und[nr]),
-           rp_rel  = mean(P[rp, "both relevant"] >= thr), rp_negl = mean(P[rp, "both negligible"] >= thr),
+           rp_rel  = mean(P[rp, "both relevant and positive"] >= thr), rp_negl = mean(P[rp, "both negligible"] >= thr),
            rp_und  = mean(und[rp]), all_und = mean(und))
   }
   sens <- bind_rows(lapply(c(0.6, 0.7, 0.8, 0.9, 0.95), function(thr) sens_row(EPS_A, thr)),

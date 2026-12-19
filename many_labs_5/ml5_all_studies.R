@@ -6,6 +6,7 @@ library(dplyr)
 library(metafor)
 options(mc.cores = parallel::detectCores())
 rstan_options(auto_write = TRUE)
+source("fit_cache.R")   # shared fit cache: save each study fit so the SI plot (Fig S14) reuses it
 
 EPS  <- 0.2; SEED <- 42; PROB_CONCL <- 0.8
 ITER     <- 6000
@@ -155,9 +156,10 @@ analyse <- function(name) {
   pr <- make_pr(unname(quantile(tau_ml5$tau[tau_ml5$Study != name], 0.9)) / qt(0.95, 3))
   cat("\n=====", name, ": S =", S, ", k =", K, ", m =", M,
       ", tau prior scale =", round(pr$scale_tau_beta, 3), "=====\n")
-
+  
   ch  <- fit_conv(fit_h, dat, pr, "hierarchical")
   fh  <- ch$fit
+  save_fit(fit_key(name, "loo_ml5", "sceptical"), fh)   # -> results/fits/, reused by Fig S14 and SI Table S3 (tau: other studies)
   mu  <- rstan::extract(fh, pars = "mu_beta", permuted = FALSE)[, , "mu_beta"]
   tau <- rstan::extract(fh, pars = "tau_beta", permuted = FALSE)[, , "tau_beta"]
   met <- replication_ess(beta_list(fh, S), generative_beta = mu, eps = EPS,
@@ -187,7 +189,7 @@ analyse <- function(name) {
                iter  = paste(sapply(fits, `[[`, "iter"), collapse = "/"))
   cat("max Rhat:", round(diag$rhat, 4), "(", diag$worst, "); min ESS:", round(diag$ess),
       "; divergent:", diag$div, "; iterations (hier./rep./orig.):", diag$iter, "\n")
-
+  
   tibble(study = name, label = LABELS[[name]], labs = S - 1, k = K,
          n_new = round(median(dat$N[-1])), tau_median = median(tau),
          P_beta = get(met, "P_beta"),
@@ -228,14 +230,14 @@ if (any(res$max_rhat > RHAT_MAX))
 
 # LaTeX table
 fp <- function(x) ifelse(is.na(x), "--", ifelse(x < 0.001, "$<$0.001",
-                         ifelse(x < 0.01, sprintf("%.3f", x), sprintf("%.2f", x))))
+                                                ifelse(x < 0.01, sprintf("%.3f", x), sprintf("%.2f", x))))
 fr <- function(x) sub("^-", "$-$", sprintf("%.2f", x))
 ft <- function(x) ifelse(x == 0, "0", sprintf("%.2f", x))
-rows <- res %>% mutate(label = TEX_LABELS[study],
+rows <- res %>% mutate(label = TEX_LABELS[study], Mdraws = 2 * as.numeric(sub("/.*", "", iter)),
                        row = sprintf("%s & %d & %s [%s, %s] & %s & %s & %s & %s & %s & %s & %s & %s (%s) & %s & %s & %s & %s \\\\",
-  label, labs, fr(re), fr(re_lwr), fr(re_upr), ft(ml5_tau), sprintf("%.2f", tau_median), fp(P_beta),
-  fp(P_pos_k), fp(P_null_k), fp(P_neg_k), fp(P_gen_overall_k), fp(P_c_star_k), beta_region,
-  fp(P_retro), fp(P_new_pos), fp(P_new_null), fp(P_new_neg)))
+                                     label, labs, fr(re), fr(re_lwr), fr(re_upr), ft(ml5_tau), sprintf("%.2f", tau_median), fmt_bound(P_beta, Mdraws),
+                                     fmt_bound(P_pos_k, Mdraws), fmt_bound(P_null_k, Mdraws), fmt_bound(P_neg_k, Mdraws), fmt_bound(P_gen_overall_k, Mdraws), fmt_bound(P_c_star_k, Mdraws), beta_region,
+                                     fmt_bound(P_retro, Mdraws), fmt_bound(P_new_pos, Mdraws), fmt_bound(P_new_null, Mdraws), fmt_bound(P_new_neg, Mdraws)))
 tex <- c(
   "\\begin{table*}[t!]",
   "\\centering",
