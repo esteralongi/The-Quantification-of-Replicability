@@ -107,7 +107,7 @@ prior draws.
   for the simulation also `BayesFactor` and `ReplicationSuccess`.
 - RepliBayes, at the version used for the paper:
   ```r
-  remotes::install_github("esteralongi/RepliBayes@63062a4")
+  remotes::install_github("esteralongi/RepliBayes@v0.2.0")
   ```
 
 ## Data
