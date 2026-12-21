@@ -1,4 +1,5 @@
 # fig1_two_scenarios.R
+
 suppressMessages(library(rstan)); rstan_options(auto_write=TRUE); options(mc.cores=parallel::detectCores())
 
 eps<-0.24; S<-6; col_meta<-"#2a78d6"; col_study<-"#1baf7a"
@@ -20,7 +21,6 @@ mA<-stan_model(model_code=codeA); mB<-stan_model(model_code=codeB)
 
 fitA<-sampling(mA,data=list(S=S,y=y_A,v=v_A),chains=4,iter=20000,warmup=3000,seed=1,refresh=0,
                control=list(adapt_delta=0.99))
-# B: molti piu draw effettivi (kernel stretti -> serve ESS alto)
 fitB<-sampling(mB,data=list(S=S,y=y_B,v=v_B),chains=6,iter=60000,warmup=5000,seed=2,refresh=0,
                control=list(adapt_delta=0.995,max_treedepth=12))
 
@@ -31,7 +31,6 @@ sB<-summary(fitB)$summary
 cat(sprintf("draws A=%d  B=%d | Rhat A/B=%.3f/%.3f | min ESS B=%.0f\n",
             M,MB,max(summary(fitA)$summary[,"Rhat"]),max(sB[,"Rhat"]),min(sB[,"n_eff"])))
 
-## curve verdi + nuovo studio
 hA<-list(beta=beta,tau=tau)
 draw_study<-function(h,y,Z,vv){t2<-h$tau^2;wsh<-outer(t2,vv,function(a,b)a/(a+b));m<-sweep(wsh,2,y,`*`)+(1-wsh)*h$beta
 sdc<-sqrt(1/outer(1/t2,1/vv,`+`));m+sdc*Z}
@@ -44,7 +43,6 @@ hetA<-tau; hetB<-sqrt(ww*(1-ww)*(m2-m1)^2+tw^2); meanB<-ww*m1+(1-ww)*m2
 genA<-beta+tau*rnorm(M); pick1<-runif(MB)<ww; genB<-ifelse(pick1,m1,m2)+tw*rnorm(MB)
 PmeanA<-mean(beta>eps); PgenA<-mean(genA>eps); PmeanB<-mean(meanB>eps); PgenB<-mean(genB>eps)
 
-## curva blu = media esatta sui draw MCMC (niente lisciatura)
 xg<-seq(-0.8,1.8,length.out=512)
 blueA<-vapply(xg,function(z) mean(dnorm(z,beta,tau)),numeric(1))
 blueB<-vapply(xg,function(z) mean(ww*dnorm(z,m1,tw)+(1-ww)*dnorm(z,m2,tw)),numeric(1))
@@ -55,7 +53,7 @@ cat(sprintf("  B (total SD): %.3f  [%.3f, %.3f]\n", median(hetB),quantile(hetB,.
 cat(sprintf("P(beta>eps) new study A=%.3f B=%.3f ; gen mean A=%.3f B=%.3f\n",PgenA,PgenB,PmeanA,PmeanB))
 cat(sprintf("E[beta|y]: A=%.3f B=%.3f\n",mean(beta),mean(meanB)))
 
-## figura
+# figure
 dr<-list(A=list(bs=bsA,gen=blueA),B=list(bs=bsB,gen=blueB))
 plot_c<-function(dr,panels=c("A","B"),xlim=c(-0.8,1.8)){
   x<-seq(xlim[1],xlim[2],length.out=512); dens<-function(z)density(z,from=xlim[1],to=xlim[2],n=512,adjust=1.5)$y
