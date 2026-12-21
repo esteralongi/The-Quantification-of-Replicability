@@ -64,11 +64,18 @@ cat(sprintf("sd(beta)         : A = %.3f    B = %.3f\n", sd(hA$beta),   sd(meanB
 cat(sprintf("tau posterior mean   : A = %.3f    B = %.3f\n", mean(hetA), mean(hetB)))
 cat(sprintf("tau posterior median : A = %.3f    B = %.3f\n", median(hetA), median(hetB)))
 
+# blue curve = exact posterior mean of the generative density  M^{-1} sum_m p(beta_s | phi^(m)),
+# then lightly smoothed for display only (removes grid texture; shape and area preserved)
+xg<-seq(-0.8,1.8,length.out=512)
+blueA<-vapply(xg,function(z) mean(dnorm(z,hA$beta,hA$tau)),numeric(1))
+blueB<-vapply(xg,function(z) mean(ww*dnorm(z,m1,tw)+(1-ww)*dnorm(z,m2,tw)),numeric(1))
+sm<-function(y,bw=0.08) ksmooth(xg,y,kernel="normal",bandwidth=bw,x.points=xg)$y
+blueA<-sm(blueA); blueB<-sm(blueB)
 # figure: green studies + blue generative
-dr<-list(A=list(bs=bsA,gen=genA),B=list(bs=bsB,gen=genB))
+dr<-list(A=list(bs=bsA,gen=blueA),B=list(bs=bsB,gen=blueB))
 plot_c<-function(dr,panels=c("A","B"),xlim=c(-0.8,1.8)){
   x<-seq(xlim[1],xlim[2],length.out=512); dens<-function(z)density(z,from=xlim[1],to=xlim[2],n=512,adjust=1.5)$y
-  dmax<-max(sapply(dr,function(d)max(max(apply(d$bs,2,dens)),max(dens(d$gen)))))
+  dmax<-max(sapply(dr,function(d)max(max(apply(d$bs,2,dens)),max(d$gen))))
   op<-par(mfrow=c(2,1),mar=c(3.4,3.8,0.9,0.8),mgp=c(2.1,0.6,0));on.exit(par(op))
   for(j in seq_along(dr)){d<-dr[[j]]
   plot(NA,xlim=xlim,ylim=c(0,1.1*dmax),xlab="standardized mean difference",ylab="density",bty="l",las=1,xaxt="n",yaxt="n")
@@ -76,7 +83,7 @@ plot_c<-function(dr,panels=c("A","B"),xlim=c(-0.8,1.8)){
   axis(1,at=seq(-0.5,1.5,0.5));axis(2,at=pretty(c(0,dmax)),las=1)
   abline(v=eps,col="grey30",lty=3,lwd=1.3);mtext(expression(epsilon),side=1,at=eps,line=0.1,cex=0.8,col="grey30")
   for(s in seq_len(ncol(d$bs)))lines(x,dens(d$bs[,s]),col=adjustcolor(col_study,0.85),lwd=1.3)
-  lines(x,dens(d$gen),col=col_meta,lwd=3.5)}
+  lines(x,d$gen,col=col_meta,lwd=3.5)}
 }
 dir.create("figures",showWarnings=FALSE)
 plot_c(dr); pdf("figures/fig1_correct.pdf",width=4.2,height=4.6);plot_c(dr);dev.off()
