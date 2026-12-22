@@ -236,8 +236,8 @@ if (!exists("MAKE_FIG") || MAKE_FIG) {
   b_h   <- lapply(beta_list(fh, S), as.vector)
   mu_h  <- as.vector(rstan::extract(fh, pars = "mu_beta", permuted = FALSE)[, , "mu_beta"])
   # new laboratory
-  lab_s <- c(sprintf("O = 1  Original (U.S., 2006; N = %d)", dat$N[1]),
-             sprintf("O = %d  %s (N = %d)", 2:S, dat$study[-1], dat$N[-1]))
+  lab_s <- c(sprintf("O = 1  Original (U.S., 2006; n = %d)", dat$N[1]),
+             sprintf("O = %d  %s (n = %d)", 2:S, dat$study[-1], dat$N[-1]))
   rows  <- c(lab_s, "Generative effect", "New laboratory (same super-population)")
   draws <- c(b_h, list(mu_h), list(as.vector(b_new_draws)))
   ypos  <- c(rev(seq_len(S)) + 3.2, 2.4, 1.4)

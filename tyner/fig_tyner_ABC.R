@@ -153,7 +153,7 @@ pB <- B %>%
   scale_x_continuous(expand = c(0, 0)) +
   scale_y_continuous(expand = c(0, 0), breaks = c(0, 0.5, 1), limits = c(-0.10, NA)) +
   labs(x = expression("relevance threshold" ~ epsilon ~ "(Cohen's" ~ italic(d) * ")"),
-       y = "share of claims", tag = "B") +
+       y = "mean posterior probability", tag = "B") +
   th
 
 # C: claims not replicated
@@ -336,7 +336,7 @@ mk_A2 <- function(g) {
     scale_x_continuous(expand = c(0, 0)) +
     scale_y_continuous(expand = c(0, 0), breaks = c(0, 0.5, 1)) +
     labs(x = expression("relevance threshold" ~ epsilon ~ "(Cohen's" ~ italic(d) * ")"),
-         y = if (g == "rep") "share of claims" else NULL,
+         y = if (g == "rep") "mean posterior probability" else NULL,
          tag = if (g == "rep") "B.2" else NULL) +
     th
 }
