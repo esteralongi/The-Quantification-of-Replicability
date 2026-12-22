@@ -17,6 +17,7 @@ parameters{ordered[2] mu; real<lower=0> tauw; real<lower=0.08,upper=0.92> w;}
 model{mu~normal(0,1); tauw~normal(0,0.3);
 for(s in 1:S){real sd1=sqrt(square(tauw)+v[s]);
 target += log_mix(w, normal_lpdf(y[s]|mu[1],sd1), normal_lpdf(y[s]|mu[2],sd1));}}"
+
 mA<-stan_model(model_code=codeA); mB<-stan_model(model_code=codeB)
 
 fitA<-sampling(mA,data=list(S=S,y=y_A,v=v_A),chains=4,iter=20000,warmup=3000,seed=1,refresh=0,
@@ -31,18 +32,41 @@ sB<-summary(fitB)$summary
 cat(sprintf("draws A=%d  B=%d | Rhat A/B=%.3f/%.3f | min ESS B=%.0f\n",
             M,MB,max(summary(fitA)$summary[,"Rhat"]),max(sB[,"Rhat"]),min(sB[,"n_eff"])))
 
-hA<-list(beta=beta,tau=tau)
-draw_study<-function(h,y,Z,vv){t2<-h$tau^2;wsh<-outer(t2,vv,function(a,b)a/(a+b));m<-sweep(wsh,2,y,`*`)+(1-wsh)*h$beta
-sdc<-sqrt(1/outer(1/t2,1/vv,`+`));m+sdc*Z}
-set.seed(7); Z<-matrix(rnorm(M*S),M,S); bsA<-draw_study(hA,y_A,Z,v_A)
-bsB<-matrix(0,MB,S)
-for(s in 1:S){V<-tw^2+v_B[s]; r1<-ww*dnorm(y_B[s],m1,sqrt(V)); r2<-(1-ww)*dnorm(y_B[s],m2,sqrt(V)); p1<-r1/(r1+r2)
-k1<-runif(MB)<p1; muk<-ifelse(k1,m1,m2); prec<-1/tw^2+1/v_B[s]; mpost<-(muk/tw^2+y_B[s]/v_B[s])/prec
-bsB[,s]<-mpost+sqrt(1/prec)*rnorm(MB)}
-hetA<-tau; hetB<-sqrt(ww*(1-ww)*(m2-m1)^2+tw^2); meanB<-ww*m1+(1-ww)*m2
-genA<-beta+tau*rnorm(M); pick1<-runif(MB)<ww; genB<-ifelse(pick1,m1,m2)+tw*rnorm(MB)
-PmeanA<-mean(beta>eps); PgenA<-mean(genA>eps); PmeanB<-mean(meanB>eps); PgenB<-mean(genB>eps)
 
+# study=specific curves (green)
+hA<-list(beta=beta,tau=tau)
+draw_study<-function(h,y,Z,vv){
+  t2<-h$tau^2
+  wsh<-outer(t2,vv,function(a,b)a/(a+b))
+  m<-sweep(wsh,2,y,`*`)+(1-wsh)*h$beta 
+  sdc<-sqrt(1/outer(1/t2,1/vv,`+`))
+  m+sdc*Z
+  }
+set.seed(7)
+Z<-matrix(rnorm(M*S),M,S)
+bsA<-draw_study(hA,y_A,Z,v_A)
+bsB<-matrix(0,MB,S)
+for(s in 1:S){V<-tw^2+v_B[s]
+r1<-ww*dnorm(y_B[s],m1,sqrt(V))
+r2<-(1-ww)*dnorm(y_B[s],m2,sqrt(V))
+p1<-r1/(r1+r2)
+k1<-runif(MB)<p1
+muk<-ifelse(k1,m1,m2)
+prec<-1/tw^2+1/v_B[s]
+mpost<-(muk/tw^2+y_B[s]/v_B[s])/prec
+bsB[,s]<-mpost+sqrt(1/prec)*rnorm(MB)}
+hetA<-tau
+hetB<-sqrt(ww*(1-ww)*(m2-m1)^2+tw^2)
+meanB<-ww*m1+(1-ww)*m2
+genA<-beta+tau*rnorm(M)
+pick1<-runif(MB)<ww
+genB<-ifelse(pick1,m1,m2)+tw*rnorm(MB)
+PmeanA<-mean(beta>eps)
+PgenA<-mean(genA>eps)
+PmeanB<-mean(meanB>eps)
+PgenB<-mean(genB>eps)
+
+# generative curve (blue)
 xg<-seq(-0.8,1.8,length.out=512)
 blueA<-vapply(xg,function(z) mean(dnorm(z,beta,tau)),numeric(1))
 blueB<-vapply(xg,function(z) mean(ww*dnorm(z,m1,tw)+(1-ww)*dnorm(z,m2,tw)),numeric(1))
