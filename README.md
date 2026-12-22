@@ -7,15 +7,13 @@ Code and data to reproduce the analyses, figures and tables of
 The framework defines replicability in terms of parameters: each replicability question
 corresponds to a region of the joint parameter space, and its posterior probability
 quantifies replicability. The method is implemented in the companion R package
-**[RepliBayes](https://github.com/esteralongi/RepliBayes)**; this repository contains the
-scripts that apply it to the two empirical applications of the paper and produce its
-figures and tables.
+**[RepliBayes](https://github.com/esteralongi/RepliBayes)**.
 
 ## Repository structure
 
 ```
 motivating_example/
-  fig1_two_scenarios.R          two configurations of six studies with the same meta-analysis
+  fig1_two_scenarios.R          motivating example
 tyner/                          SCORE replication project (Tyner et al., 2026)
   data/tyner_274_pairs.csv      one row per claim (original + replication), from Tyner et al.'s package
   prepare_tyner_274.R           builds data/tyner_274_pairs.csv from the raw package (optional, see Data)
@@ -27,14 +25,14 @@ tyner/                          SCORE replication project (Tyner et al., 2026)
   results/                      outputs (csv); figures/ is created by the scripts
 many_labs_5/                    Many Labs 5 (Ebersole et al., 2020)
   data/ml5_single_effects.csv   effect size of each laboratory, from the ML5 OSF repository
-  models/                       Stan models written on the sufficient statistics of a two-group design
+  models/                       Stan models
   templates/                    LaTeX template of the probability tree, filled by payne_direct_taxonomy.R
-  fit_cache.R                   shared cache of the Stan fits: each (study, prior) is fitted once and reused
-  payne_direct_taxonomy.R       Payne et al.: posterior distributions and probability tree, for one choice of priors
+  fit_cache.R                   shared cache of the Stan fits
+  payne_direct_taxonomy.R       Payne et al.: posterior distributions and probability tree
   payne_direct_sensitivity.R    runs payne_direct_taxonomy.R under the main and alternative priors
   si_tables.R                   LaTeX rows of the tables of Monte Carlo standard errors and prior sensitivity
-  ml5_all_studies.R             the same analysis (table) for all ten studies of Many Labs 5
-  all10_ml5.R                   posterior distributions of all ten studies (and a two-study comparison), from the cached fits
+  ml5_all_studies.R             the same analysis for all ten studies of Many Labs 5
+  all10_ml5.R                   posterior distributions of all ten studies
   simulation.R                  sensitivity of the probabilities to the between-study heterogeneity
   results/                      outputs (csv, tex); figures/ is created by the scripts
 ```
@@ -67,34 +65,20 @@ question of the paper, `prospective (parameter)` is P(beta_{S+1} in r | y) and
 
 Set the working directory to the folder of each script before running it.
 
-1. **Motivating example** (base R, about a minute): `motivating_example/fig1_two_scenarios.R`.
-2. **SCORE project** (no MCMC; the posteriors are in closed form):
-   `tyner/tyner_analysis.R`, then `tyner/fig_tyner_ABC.R` and `tyner/fig_tyner_all_criteria.R`.
-   `tyner/prepare_tyner_274.R` is needed only to rebuild `data/tyner_274_pairs.csv` from the raw data.
-3. **Simulation**: `tyner/simulation/sim_criteria_vs_regions.R`. With
-   `RUN_SIM <- FALSE` (default) it redraws the figures from the saved results; set
-   `RUN_SIM <- TRUE` to rerun the 5000 replicates per scenario (slow; it needs the packages
-   `BayesFactor` and `ReplicationSuccess`).
-4. **Many Labs 5, Payne et al.** (Stan; a few minutes per prior):
-   `many_labs_5/payne_direct_sensitivity.R` (it runs `payne_direct_taxonomy.R` under the
-   six priors and fills the template of the probability tree with the main ones), then
-   `many_labs_5/si_tables.R`. The figure of the posterior distributions is drawn by
-   `payne_direct_taxonomy.R` when it is run on its own.
-5. **Many Labs 5, all ten studies** (Stan; 30 fits, slow): `many_labs_5/ml5_all_studies.R`.
-   Each fit is rerun with twice the iterations, from 6,000 up to 24,000, until all
-   rank-normalized R-hat <= 1.01 and all bulk/tail ESS >= 400. For van Dijk et al. the
-   intercepts are written in non-centred form (`models/ss_hierarchical_nc.stan`, the same
-   statistical model), because in the centred form the heterogeneity of the intercepts
-   mixed poorly.
+1. Motivating example: `motivating_example/fig1_two_scenarios.R`.
+2. SCORE project: `tyner/tyner_analysis.R`, then `tyner/fig_tyner_ABC.R` and `tyner/fig_tyner_all_criteria.R`. `tyner/prepare_tyner_274.R` is needed only to rebuild `data/tyner_274_pairs.csv` from the raw data.
+3. Simulation: `tyner/simulation/sim_criteria_vs_regions.R`. With `RUN_SIM <- FALSE` (default) it redraws the figures from the saved results; set `RUN_SIM <- TRUE` to rerun the 5000 replicates per scenario (slow; it needs the packages `BayesFactor` and `ReplicationSuccess`).
+4. Many Labs 5, Payne et al.: `many_labs_5/payne_direct_sensitivity.R` (it runs `payne_direct_taxonomy.R` under the six priors and fills the template of the probability tree with the main ones), then `many_labs_5/si_tables.R`. The figure of the posterior distributions is drawn by `payne_direct_taxonomy.R` when it is run on its own.
+5. Many Labs 5, all ten studies (Stan; 30 fits, slow): `many_labs_5/ml5_all_studies.R`. Each fit is rerun with twice the iterations, from 6,000 up to 24,000, until all rank-normalized R-hat <= 1.01 and all bulk/tail ESS >= 400. For van Dijk et al. the intercepts are written in non-centred form (`models/ss_hierarchical_nc.stan`, the same statistical model), because in the centred form the heterogeneity of the intercepts mixed poorly.
 
 The Stan fits are cached in `many_labs_5/results/fits/` (gitignored): `fit_cache.R` fits
 each (study, prior) once and reuses it, so Table 1, Fig. 4 and the SI figures all come from
 a single fit per configuration.
 
-6. **Many Labs 5, posterior figures** (from the cached fits; run after step 5 so the fits
+6. Many Labs 5, posterior figures (from the cached fits; run after step 5 so the fits
    exist): `many_labs_5/all10_ml5.R` draws the posterior distributions of all ten studies
    and the two-study comparison (Albarracín Study 5 and Vohs).
-7. **Many Labs 5, heterogeneity simulation** (Stan, slow): `many_labs_5/simulation.R` varies
+7. Many Labs 5, heterogeneity simulation (Stan, slow): `many_labs_5/simulation.R` varies
    the between-study heterogeneities tau_beta, tau_alpha and tau_sigma one at a time and
    recomputes the probabilities of replication.
 
