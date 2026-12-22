@@ -4,9 +4,7 @@ Code and data to reproduce the analyses, figures and tables of
 
 > Alongi, E., Altoè, G. & Parmigiani, G. *The Quantification of Replicability* (manuscript).
 
-The framework defines replicability in terms of parameters: each replicability question
-corresponds to a region of the joint parameter space, and its posterior probability
-quantifies replicability. The method is implemented in the companion R package
+The method is implemented in the companion R package
 **[RepliBayes](https://github.com/esteralongi/RepliBayes)**.
 
 ## Repository structure
